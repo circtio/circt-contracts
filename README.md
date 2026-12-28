@@ -9,7 +9,7 @@ travel with the design. Each simulator decides how to lower it.
 | `manifest.json` | [Model ABI 1](schemas/model.schema.json) | Model loader and backend registry |
 | `sources.json` | [Source map v1](schemas/source-map.schema.json) | Source hints, debugger and assertion diagnostics |
 | `*.rhdp` | [Rust plan v1 envelope](runtime-plan.json) | Rust interpreter, JIT, compiler and WebAssembly |
-| `counter.json` | [Clocked counter v1](schemas/counter.schema.json) | [Shared conformance vectors](../circt-conformance/README.md) |
+| `counter.json` | [Clocked counter v1](schemas/counter.schema.json) | [Shared conformance vectors](https://github.com/circtio/circt-conformance/tree/main) |
 
 ## Identity and compatibility
 
@@ -23,21 +23,35 @@ travel with the design. Each simulator decides how to lower it.
   source and give the raiser hints. Treat paths as labels.
 * A Rust plan starts with a 76-byte little-endian header. Its checksum covers
   the first 44 bytes and the payload, excluding the checksum itself. The
-  [encoder](../circt-rb/gems/circt-sim-rust/lib/rhdl/sim/native/ir/plan_encoder.rb)
-  and [decoder](../circt-runtime/ir/common/runtime_plan.rs) define the
+  [encoder](https://github.com/circtio/circt-rb/blob/main/gems/circt-sim-rust/lib/rhdl/sim/native/ir/plan_encoder.rb)
+  and [decoder](https://github.com/circtio/circt-runtime/blob/main/ir/common/runtime_plan.rs) define the
   versioned payload. Other backends are free to use their own format.
 * Checksums detect stale files and accidental corruption. Use artifacts from
   trusted producers. Loading a native model can execute code.
 
+## Test this checkout
+
+With Ruby 3.3 and Bundler, validate every Draft 4 schema against both valid
+and malformed records and check the contiguous 76-byte binary plan layout.
+
+```sh
+bundle install
+bundle exec ruby test/schemas.rb
+```
+
+The standalone check uses the JSON Schema validator as a test dependency.
+It requires no compiler or sibling repository.
+
 ## Change a contract
 
-Update producer, consumer, and schema together in this workspace. Bump
+Update the producer, consumer and schema together. Bump
 the corresponding format version for incompatible fields or encoding.
 Preserve the previous version's reader while old artifacts are supported.
 Regenerate affected plans and browser assets before changing the checked-in
 stamp. A change to the Game Boy design also requires fresh checkpoints.
 
-Run `bundle exec rake packages:contracts` from the workspace with the pinned
-CIRCT tools. It validates emitted debug and non-debug manifests, source
-maps, plan headers and vector data, and checks malformed samples. The
-JSON Schema validator is a test-only dependency.
+From a recursive [circt-workspace](https://github.com/circtio/circt-workspace/tree/main)
+checkout with the pinned CIRCT tools, run `bundle exec rake packages:contracts`.
+The integration test in [test/artifacts.rb](test/artifacts.rb) validates
+emitted debug and non-debug manifests, source maps, plan headers, shared
+vectors and malformed samples.
