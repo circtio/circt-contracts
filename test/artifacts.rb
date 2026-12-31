@@ -71,4 +71,28 @@ request = fixture.fetch('request')
 check(schema('specialization'), request, [request.merge('top' => -1)])
 actual = CIRCT::NativeCore.request('specialize', request)
 raise 'Wrong specialization identities' unless actual.fetch('names') == fixture.fetch('names')
-puts 'Verified live construction, specialization, counter vectors, manifests, source maps and Rust plans.'
+# The native compiler and a separate Draft 4 reader must both accept the
+# exact same request, including recursive types and conditional writes.
+class PacketBuffer < CIRCT::TypedComponent
+  PAYLOAD = bundle(tag: uint(3), words: vec(2, uint(8)))
+  io :up, flipped(decoupled(PAYLOAD))
+  io :down, decoupled(PAYLOAD)
+  behavior do
+    q = instance(:buffer, CIRCT::IP::Queue, type: PAYLOAD, entries: 3, pipe: true)
+    q.enq <= up
+    down <= q.deq
+  end
+end
+
+typed_schema = schema('construction-v2')
+adder = JSON.parse(File.read(File.join(__dir__, '../../circt-conformance/typed/adder.json')))
+[adder, JSON.parse(JSON.generate(PacketBuffer.elaborate.native_graph))].each do |batch|
+  check(typed_schema, batch, [batch.merge('format' => 'unknown'), batch.merge('modules' => [])])
+  firrtl = CIRCT::NativeCore.request('build', batch).fetch('firrtl')
+  raise 'Unexpected FIRRTL version' unless firrtl.start_with?('FIRRTL version 7.0.0')
+end
+from_class = CIRCT.compile(PacketBuffer, frontend: :ruby, top: 'PacketTest')
+from_instance = CIRCT.compile(PacketBuffer.new, frontend: :ruby, top: 'PacketTest')
+raise 'Typed generator or instance bypassed the same compilation path' unless
+  from_class.mlir.include?('hw.module @PacketTest') && from_instance.mlir == from_class.mlir
+puts 'Verified live v1 and v2 construction, specialization, counter vectors, manifests, source maps and Rust plans.'

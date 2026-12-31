@@ -21,7 +21,7 @@ validate('counter', counter, counter.merge('format' => 'unknown'), counter.merge
 digest = 'a' * 64
 port = { 'name' => 'q', 'direction' => 'out', 'type' => 'i8', 'width' => 8 }
 manifest = {
-  'abi' => 1, 'backend' => 'interpreter', 'target' => 'wasm32-unknown-unknown', 'circt' => 'firtool-1.143.0',
+  'abi' => 1, 'backend' => 'interpreter', 'target' => 'wasm32-unknown-unknown', 'circt' => 'firtool-1.162.0',
   'profile' => 'hw-comb-seq-1', 'top' => 'Reg8', 'ports' => [port], 'capabilities' => ['signals'],
   'tools' => {}, 'options' => {}, 'file' => 'model.rhdp', 'model_id' => digest, 'fingerprint' => digest,
   'mlir_sha256' => digest, 'sha256' => digest, 'manifest_sha256' => digest
@@ -71,4 +71,27 @@ hierarchy = { 'top' => 1, 'modules' => [
 validate('specialization', hierarchy, hierarchy.merge('top' => -1),
          hierarchy.merge('modules' => [{ 'name' => 'Chip', 'children' => { 'part' => [] } }]),
          hierarchy.merge('modules' => [{ 'name' => 'Chip', 'arbitrary' => true }]))
-puts 'Validated all six schemas and the Rust execution plan envelope.'
+typed = {
+  'format' => 'circt.construction.v2', 'top' => 'Widths',
+  'modules' => [{
+    'name' => 'Widths',
+    'items' => [
+      {'op' => 'input', 'name' => 'a', 'type' => {'kind' => 'uint', 'width' => 8}},
+      {'op' => 'output', 'name' => 'q', 'type' => {'kind' => 'uint'}},
+      {'op' => 'prim', 'name' => 'add', 'args' => [0, 0], 'loc' => ['adder.rb', 9]}
+    ],
+    'body' => [{'op' => 'connect', 'dst' => 1, 'src' => 2}]
+  }]
+}
+invalid = [
+  ['items', 0, 'name', 'unsafe name'], ['items', 0, 'type', {'kind' => 'sint', 'width' => 0}],
+  ['items', 1, 'type', {'kind' => 'unknown'}], ['items', 2, 'args', [-1, 0]],
+  ['items', 2, 'name', 'custom'], ['items', 2, 'loc', ['bad]', 0]],
+  ['body', 0, 'dst', -1], ['body', 0, 'text', 'unsupported'], ['body', 0, 'op', 'unknown']
+].map do |part, idx, key, value|
+  malformed = JSON.parse(JSON.generate(typed))
+  malformed.fetch('modules').first.fetch(part).fetch(idx)[key] = value
+  malformed
+end
+validate('construction-v2', typed, typed.merge('format' => 'unsupported'), *invalid)
+puts 'Validated all seven schemas and the Rust execution plan envelope.'

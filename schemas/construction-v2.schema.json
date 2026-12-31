@@ -1,0 +1,554 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Typed construction v2 for CIRCTIO_BUILDER, ABI 1",
+  "description": "Ordered modules and typed items. The builder validates earlier references, widths, operation arities, legal drivers, instance interfaces, layer paths and hierarchy. Locations are source path and one-based line.",
+  "type": "object",
+  "required": ["format", "top", "modules"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"enum": ["circt.construction.v2"]},
+    "top": {"$ref": "#/definitions/name"},
+    "modules": {"type": "array", "items": {"$ref": "#/definitions/module"}, "minItems": 1},
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "style"],
+        "additionalProperties": false,
+        "properties": {"name": {"$ref": "#/definitions/layer"}, "style": {"enum": ["inline", "bind"]}}
+      }
+    }
+  },
+  "definitions": {
+    "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "index": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+    "args": {"type": "array", "items": {"$ref": "#/definitions/index"}},
+    "layer": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"},
+    "loc": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": [
+            {"type": "string", "minLength": 1, "pattern": "^[^\\x00-\\x1f\\[\\]\\\\]+$"},
+            {"type": "integer", "minimum": 1, "maximum": 4294967295}
+          ]
+        }
+      ]
+    },
+    "parameters": {
+      "type": "object",
+      "patternProperties": {"^[A-Za-z_][A-Za-z0-9_]*$": {"type": ["number", "string"]}},
+      "additionalProperties": false
+    },
+    "integer": {"type": "string", "pattern": "^-?[0-9]+$"},
+    "field": {
+      "type": "object",
+      "required": ["name", "type"],
+      "additionalProperties": false,
+      "properties": {"name": {"$ref": "#/definitions/name"}, "type": {"$ref": "#/definitions/type"}, "flip": {"type": "boolean"}}
+    },
+    "type": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"enum": ["uint"]},
+            "width": {"anyOf": [{"type": "null"}, {"type": "integer", "minimum": 0, "maximum": 16777215}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"enum": ["sint"]},
+            "width": {"anyOf": [{"type": "null"}, {"type": "integer", "minimum": 1, "maximum": 16777215}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["bool", "clock", "reset", "async_reset"]}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "width"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["analog"]}, "width": {"type": "integer", "minimum": 1, "maximum": 16777215}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "length", "element"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["vec"]}, "length": {"$ref": "#/definitions/index"}, "element": {"$ref": "#/definitions/type"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "fields"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["bundle"]}, "fields": {"type": "array", "items": {"$ref": "#/definitions/field"}}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "element"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["const"]}, "element": {"$ref": "#/definitions/type"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "element"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"enum": ["probe"]},
+            "element": {"$ref": "#/definitions/type"},
+            "layer": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/layer"}]},
+            "writable": {"type": "boolean"}
+          }
+        }
+      ]
+    },
+    "property": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "value"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["integer"]}, "value": {"$ref": "#/definitions/integer"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "value"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["double"]}, "value": {"type": "number"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "value"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["string", "path"]}, "value": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "value"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["bool"]}, "value": {"type": "boolean"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "items"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["list"]}, "items": {"type": "array", "items": {"$ref": "#/definitions/property"}, "minItems": 1}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "name", "class"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["reference"]}, "name": {"$ref": "#/definitions/name"}, "class": {"$ref": "#/definitions/name"}}
+        }
+      ]
+    },
+    "annotation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "signal"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["dont_touch"]}, "signal": {"$ref": "#/definitions/name"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["inline", "flatten", "no_dedup"]}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "signal", "value"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["attribute"]}, "signal": {"$ref": "#/definitions/name"}, "value": {"type": "string"}}
+        }
+      ]
+    },
+    "module": {
+      "type": "object",
+      "required": ["name", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"$ref": "#/definitions/name"},
+        "items": {"type": "array", "items": {"$ref": "#/definitions/item"}},
+        "loc": {"$ref": "#/definitions/loc"},
+        "external": {
+          "anyOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "required": ["defname"],
+              "additionalProperties": false,
+              "properties": {
+                "defname": {"$ref": "#/definitions/name"},
+                "inline": {"anyOf": [{"type": "null"}, {"type": "string"}]},
+                "parameters": {"$ref": "#/definitions/parameters"}
+              }
+            }
+          ]
+        },
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "class", "fields"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {"$ref": "#/definitions/name"},
+              "class": {"$ref": "#/definitions/name"},
+              "fields": {
+                "type": "object",
+                "patternProperties": {"^[A-Za-z_][A-Za-z0-9_]*$": {"$ref": "#/definitions/property"}},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "annotations": {"type": "array", "items": {"$ref": "#/definitions/annotation"}},
+        "body": {"$ref": "#/definitions/statements"}
+      }
+    },
+    "item": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["op", "name", "type"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["input", "output", "wire"]},
+            "name": {"$ref": "#/definitions/name"},
+            "type": {"$ref": "#/definitions/type"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "name", "type", "clock"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["reg"]},
+            "name": {"$ref": "#/definitions/name"},
+            "type": {"$ref": "#/definitions/type"},
+            "clock": {"$ref": "#/definitions/index"},
+            "reset": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/index"}]},
+            "init": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/index"}]},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "type", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["literal"]},
+            "type": {"$ref": "#/definitions/type"},
+            "value": {"$ref": "#/definitions/integer"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "name", "arg"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["field", "node"]},
+            "name": {"$ref": "#/definitions/name"},
+            "arg": {"$ref": "#/definitions/index"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "arg", "index"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["at"]},
+            "arg": {"$ref": "#/definitions/index"},
+            "index": {"$ref": "#/definitions/index"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "arg", "by"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["index"]},
+            "arg": {"$ref": "#/definitions/index"},
+            "by": {"$ref": "#/definitions/index"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "name", "args"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["prim"]},
+            "name": {
+              "enum": [
+                "asUInt",
+                "asSInt",
+                "asClock",
+                "asAsyncReset",
+                "cvt",
+                "neg",
+                "not",
+                "andr",
+                "orr",
+                "xorr",
+                "pad",
+                "tail",
+                "head",
+                "shl",
+                "shr",
+                "bits",
+                "add",
+                "sub",
+                "add_wrap",
+                "sub_wrap",
+                "mul",
+                "div",
+                "rem",
+                "lt",
+                "leq",
+                "gt",
+                "geq",
+                "eq",
+                "neq",
+                "and",
+                "or",
+                "xor",
+                "cat",
+                "dshl",
+                "dshr",
+                "mux"
+              ]
+            },
+            "args": {"$ref": "#/definitions/args"},
+            "params": {"$ref": "#/definitions/args"},
+            "signed": {"type": "boolean"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "name", "module"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["instance"]},
+            "name": {"$ref": "#/definitions/name"},
+            "module": {"$ref": "#/definitions/name"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "name", "type", "depth"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["memory"]},
+            "name": {"$ref": "#/definitions/name"},
+            "type": {"$ref": "#/definitions/type"},
+            "depth": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+            "sync": {"type": "boolean"},
+            "read_under_write": {"enum": ["old", "new", "undefined"]},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "memory", "addr", "enable", "clock"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["read"]},
+            "memory": {"$ref": "#/definitions/index"},
+            "addr": {"$ref": "#/definitions/index"},
+            "enable": {"$ref": "#/definitions/index"},
+            "clock": {"$ref": "#/definitions/index"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "memory", "addr", "enable", "clock", "data"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["write"]},
+            "memory": {"$ref": "#/definitions/index"},
+            "addr": {"$ref": "#/definitions/index"},
+            "enable": {"$ref": "#/definitions/index"},
+            "clock": {"$ref": "#/definitions/index"},
+            "data": {"$ref": "#/definitions/index"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "name", "module", "option", "choices"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["choice"]},
+            "name": {"$ref": "#/definitions/name"},
+            "module": {"$ref": "#/definitions/name"},
+            "option": {"$ref": "#/definitions/name"},
+            "choices": {
+              "type": "object",
+              "patternProperties": {"^[A-Za-z_][A-Za-z0-9_]*$": {"$ref": "#/definitions/name"}},
+              "additionalProperties": false
+            },
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "name"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["intrinsic"]},
+            "name": {"$ref": "#/definitions/name"},
+            "args": {"$ref": "#/definitions/args"},
+            "parameters": {"$ref": "#/definitions/parameters"},
+            "type": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/type"}]},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "arg"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["probe"]},
+            "arg": {"$ref": "#/definitions/index"},
+            "writable": {"type": "boolean"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "arg"],
+          "additionalProperties": false,
+          "properties": {"op": {"enum": ["read_probe"]}, "arg": {"$ref": "#/definitions/index"}, "loc": {"$ref": "#/definitions/loc"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "name", "arg", "items"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["contract"]},
+            "name": {"$ref": "#/definitions/name"},
+            "arg": {"$ref": "#/definitions/index"},
+            "items": {"type": "array", "items": {"$ref": "#/definitions/item"}},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        }
+      ]
+    },
+    "statements": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["op", "dst", "src"],
+            "additionalProperties": false,
+            "properties": {
+              "op": {"enum": ["connect", "define"]},
+              "dst": {"$ref": "#/definitions/index"},
+              "src": {"$ref": "#/definitions/index"},
+              "loc": {"$ref": "#/definitions/loc"}
+            }
+          },
+          {
+            "type": "object",
+            "required": ["op", "dst"],
+            "additionalProperties": false,
+            "properties": {"op": {"enum": ["invalidate"]}, "dst": {"$ref": "#/definitions/index"}, "loc": {"$ref": "#/definitions/loc"}}
+          },
+          {
+            "type": "object",
+            "required": ["op", "cond", "then"],
+            "additionalProperties": false,
+            "properties": {
+              "op": {"enum": ["when"]},
+              "cond": {"$ref": "#/definitions/index"},
+              "then": {"$ref": "#/definitions/statements"},
+              "otherwise": {"$ref": "#/definitions/statements"},
+              "loc": {"$ref": "#/definitions/loc"}
+            }
+          },
+          {
+            "type": "object",
+            "required": ["op", "name", "body"],
+            "additionalProperties": false,
+            "properties": {
+              "op": {"enum": ["layer"]},
+              "name": {"$ref": "#/definitions/layer"},
+              "body": {"$ref": "#/definitions/statements"},
+              "loc": {"$ref": "#/definitions/loc"}
+            }
+          },
+          {
+            "type": "object",
+            "required": ["op", "args"],
+            "additionalProperties": false,
+            "properties": {"op": {"enum": ["attach"]}, "args": {"$ref": "#/definitions/args"}, "loc": {"$ref": "#/definitions/loc"}}
+          },
+          {
+            "type": "object",
+            "required": ["op", "probe", "value"],
+            "additionalProperties": false,
+            "properties": {
+              "op": {"enum": ["force"]},
+              "probe": {"$ref": "#/definitions/index"},
+              "value": {"$ref": "#/definitions/index"},
+              "clock": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/index"}]},
+              "enable": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/index"}]},
+              "loc": {"$ref": "#/definitions/loc"}
+            }
+          },
+          {
+            "type": "object",
+            "required": ["op", "probe"],
+            "additionalProperties": false,
+            "properties": {
+              "op": {"enum": ["release"]},
+              "probe": {"$ref": "#/definitions/index"},
+              "clock": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/index"}]},
+              "enable": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/index"}]},
+              "loc": {"$ref": "#/definitions/loc"}
+            }
+          },
+          {
+            "type": "object",
+            "required": ["op", "kind", "name", "clock", "enable"],
+            "additionalProperties": false,
+            "properties": {
+              "op": {"enum": ["verify"]},
+              "kind": {"enum": ["assert", "assume", "cover", "printf", "stop"]},
+              "name": {"$ref": "#/definitions/name"},
+              "clock": {"$ref": "#/definitions/index"},
+              "enable": {"$ref": "#/definitions/index"},
+              "predicate": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/index"}]},
+              "message": {"type": "string"},
+              "args": {"$ref": "#/definitions/args"},
+              "code": {"type": "integer", "minimum": 0, "maximum": 255},
+              "loc": {"$ref": "#/definitions/loc"}
+            }
+          }
+        ]
+      }
+    }
+  }
+}

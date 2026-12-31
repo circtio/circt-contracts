@@ -1,7 +1,7 @@
 # CIRCT artifact contracts
 
 The compiler accepts HW/Comb/Seq MLIR text or bytecode. The current host
-checks it with `firtool-1.143.0`. The top, verified bytecode and provenance
+checks it with `firtool-1.162.0`. The top, verified bytecode and provenance
 travel with the design. Each simulator decides how to lower it.
 
 | Artifact | Contract | Consumer |
@@ -21,7 +21,16 @@ across the ABI as bytes. A request is never a saved simulation model.
 | --- | --- | --- |
 | `specialize` | [Module hierarchy](schemas/specialization.schema.json) | One stable symbol per child-first definition |
 | `build` or `CIRCTIO_BUILDER` | [Construction](schemas/construction.schema.json) | Annotated FIRRTL or an immutable compiled design |
+| `build` or `CIRCTIO_BUILDER` with `format: "circt.construction.v2"` | [Typed construction](schemas/construction-v2.schema.json) | FIRRTL 7.0.0 with inferred widths, aggregates, memories and optional verification services |
 | `run` | [Session events](schemas/events.schema.json) | One decimal string per peek, in order |
+
+In a v2 module, each element of `items` has a zero-based index. Operands
+refer to earlier items. `body` preserves statement order, including nested
+`when` blocks. Omit an integer width to infer it. A zero-width unsigned
+value is explicit. Source locations use a file path and a one-based line.
+Types and property metadata have separate namespaces. The host validates
+each operation before printing FIRRTL. Use the earlier construction
+format to replay existing requests.
 
 The compiler checks graph references, name collisions, drivers and widths
 after validating a request's shape. Use decimal strings to transport wide
