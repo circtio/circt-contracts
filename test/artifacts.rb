@@ -110,6 +110,10 @@ class LoggedHarness < CIRCT::Test::Harness
     simulation_test(:Smoke, max_cycles: 7, inputs: [1, 2, {weight: 1.5, mode: 'fast'}])
     formal_test(:Bounded, bound: 4)
     dedup_group :harness
+    width = prop(2) * 4
+    prop([4, 8, 16]).contains(width).assert('Unexpected width')
+    record = property_object(:sampled, :Sample, width: width, tag: prop('test').concat('-1'), signal: property_path(data))
+    property_object(:schema, :Schema, channels: [record])
     d = reg(:last, sint(8), preset: -2)
     d <= data
     instance(:observer, ExportProbe).sample <= d

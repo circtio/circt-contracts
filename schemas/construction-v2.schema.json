@@ -153,6 +153,12 @@
         },
         {
           "type": "object",
+          "required": ["kind", "signal"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["local_path"]}, "signal": {"$ref": "#/definitions/name"}}
+        },
+        {
+          "type": "object",
           "required": ["kind", "value"],
           "additionalProperties": false,
           "properties": {"kind": {"enum": ["bool"]}, "value": {"type": "boolean"}}
@@ -168,6 +174,33 @@
           "required": ["kind", "name", "class"],
           "additionalProperties": false,
           "properties": {"kind": {"enum": ["reference"]}, "name": {"$ref": "#/definitions/name"}, "class": {"$ref": "#/definitions/name"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "op", "args"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"enum": ["expression"]},
+            "op": {
+              "enum": [
+                "integer_add",
+                "integer_mul",
+                "integer_shr",
+                "integer_shl",
+                "integer_and",
+                "integer_or",
+                "integer_not",
+                "list_concat",
+                "list_contains",
+                "string_concat",
+                "prop_eq",
+                "bool_and",
+                "bool_or",
+                "bool_xor"
+              ]
+            },
+            "args": {"type": "array", "items": {"$ref": "#/definitions/property"}, "minItems": 1}
+          }
         }
       ]
     },
@@ -282,6 +315,19 @@
                 "patternProperties": {"^[A-Za-z_][A-Za-z0-9_]*$": {"$ref": "#/definitions/property"}},
                 "additionalProperties": false
               }
+            }
+          }
+        },
+        "property_assertions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["condition", "message"],
+            "additionalProperties": false,
+            "properties": {
+              "condition": {"$ref": "#/definitions/property"},
+              "message": {"$ref": "#/definitions/property"},
+              "loc": {"$ref": "#/definitions/loc"}
             }
           }
         },

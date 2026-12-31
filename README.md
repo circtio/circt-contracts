@@ -40,6 +40,14 @@ a class and named string, integer or boolean properties. Signal IDs in
 `domains[].signals` refer to ports and wires. A `domain_cast` records a
 deliberate crossing and leaves its data unchanged.
 
+A module may describe its hardware using `objects`. Object fields can hold
+scalars, homogeneous lists, paths, references to earlier objects or typed
+`expression` trees. Use `local_path` with a signal name for a component
+whose final circuit or specialization name is unknown. The builder resolves
+it after elaboration. Use `property_assertions` for static conditions with
+a Boolean property and a string message. Hardware assertions still use
+ordered statements in `body`.
+
 The compiler checks graph references, name collisions, drivers and widths
 after validating a request's shape. Use decimal strings to transport wide
 values without losing precision in a JavaScript number. A failed event stops
