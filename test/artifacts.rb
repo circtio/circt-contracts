@@ -4,6 +4,7 @@ require 'json'
 require 'json-schema'
 require 'tmpdir'
 require 'circt/components'
+require 'circt/test'
 require 'circt/sim/rust'
 
 def schema(name)
@@ -97,9 +98,32 @@ class Coefficients < CIRCT::TypedComponent
   end
 end
 
+class ExportProbe < CIRCT::TypedExternal
+  external :Cell, parameters: {VALUE: raw_param("8'ha5"), MASK: (1 << 80) - 1}
+  input :sample, sint(8)
+end
+
+class LoggedHarness < CIRCT::Test::Harness
+  public_module
+  input :data, sint(8)
+  test do
+    simulation_test(:Smoke, max_cycles: 7, inputs: [1, 2, {weight: 1.5, mode: 'fast'}])
+    formal_test(:Bounded, bound: 4)
+    dedup_group :harness
+    d = reg(:last, sint(8), preset: -2)
+    d <= data
+    instance(:observer, ExportProbe).sample <= d
+    stream = sim_log('out-%0d', data)
+    stream.printf("sample=%0d\n", d)
+    stream.flush
+    done <= !init
+    success <= true
+  end
+end
+
 typed_schema = schema('construction-v2')
 adder = JSON.parse(File.read(File.join(__dir__, '../../circt-conformance/typed/adder.json')))
-batches = [PacketBuffer, Coefficients].map { |klass| JSON.parse(JSON.generate(klass.elaborate.native_graph)) }
+batches = [PacketBuffer, Coefficients, LoggedHarness].map { |klass| JSON.parse(JSON.generate(klass.elaborate.native_graph)) }
 [adder, *batches].each do |batch|
   check(typed_schema, batch, [batch.merge('format' => 'unknown'), batch.merge('modules' => [])])
   firrtl = CIRCT::NativeCore.request('build', batch).fetch('firrtl')

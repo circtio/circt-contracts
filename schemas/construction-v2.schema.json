@@ -40,7 +40,25 @@
     },
     "parameters": {
       "type": "object",
-      "patternProperties": {"^[A-Za-z_][A-Za-z0-9_]*$": {"type": ["number", "string"]}},
+      "patternProperties": {
+        "^[A-Za-z_][A-Za-z0-9_]*$": {
+          "oneOf": [
+            {"type": ["number", "string"]},
+            {
+              "type": "object",
+              "required": ["integer"],
+              "additionalProperties": false,
+              "properties": {"integer": {"$ref": "#/definitions/integer"}}
+            },
+            {
+              "type": "object",
+              "required": ["raw"],
+              "additionalProperties": false,
+              "properties": {"raw": {"type": "string", "minLength": 1, "pattern": "^[^\\x00-\\x1f]+$"}}
+            }
+          ]
+        }
+      },
       "additionalProperties": false
     },
     "integer": {"type": "string", "pattern": "^-?[0-9]+$"},
@@ -169,11 +187,43 @@
         },
         {
           "type": "object",
+          "required": ["kind", "group"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["dedup_group"]}, "group": {"type": "string", "minLength": 1}}
+        },
+        {
+          "type": "object",
           "required": ["kind", "signal", "value"],
           "additionalProperties": false,
           "properties": {"kind": {"enum": ["attribute"]}, "signal": {"$ref": "#/definitions/name"}, "value": {"type": "string"}}
         }
       ]
+    },
+    "test_param": {
+      "oneOf": [
+        {"type": ["number", "string"]},
+        {
+          "type": "object",
+          "patternProperties": {"^[A-Za-z_][A-Za-z0-9_]*$": {"$ref": "#/definitions/test_param"}},
+          "additionalProperties": false
+        },
+        {"type": "array", "items": {"$ref": "#/definitions/test_param"}}
+      ]
+    },
+    "marker": {
+      "type": "object",
+      "required": ["kind", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["simulation", "formal"]},
+        "name": {"$ref": "#/definitions/name"},
+        "params": {
+          "type": "object",
+          "patternProperties": {"^[A-Za-z_][A-Za-z0-9_]*$": {"$ref": "#/definitions/test_param"}},
+          "additionalProperties": false
+        },
+        "loc": {"$ref": "#/definitions/loc"}
+      }
     },
     "module": {
       "type": "object",
@@ -182,6 +232,8 @@
       "properties": {
         "name": {"$ref": "#/definitions/name"},
         "items": {"type": "array", "items": {"$ref": "#/definitions/item"}},
+        "public": {"type": "boolean"},
+        "tests": {"type": "array", "items": {"$ref": "#/definitions/marker"}},
         "loc": {"$ref": "#/definitions/loc"},
         "domains": {
           "type": "array",
@@ -567,12 +619,14 @@
             "additionalProperties": false,
             "properties": {
               "op": {"enum": ["verify"]},
-              "kind": {"enum": ["assert", "assume", "cover", "printf", "stop"]},
+              "kind": {"enum": ["assert", "assume", "cover", "printf", "stop", "flush"]},
               "name": {"$ref": "#/definitions/name"},
               "clock": {"$ref": "#/definitions/index"},
               "enable": {"$ref": "#/definitions/index"},
               "predicate": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/index"}]},
               "message": {"type": "string"},
+              "file": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1}]},
+              "file_args": {"$ref": "#/definitions/args"},
               "args": {"$ref": "#/definitions/args"},
               "code": {"type": "integer", "minimum": 0, "maximum": 255},
               "loc": {"$ref": "#/definitions/loc"}
