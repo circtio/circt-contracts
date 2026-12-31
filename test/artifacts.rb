@@ -52,4 +52,23 @@ Dir.mktmpdir do |cache|
     raise 'Missing output origin' if model.origins('sum').empty?
   end
 end
-puts 'Verified counter vectors, model manifests, source maps and versioned Rust plans.'
+
+construction = JSON.parse(File.read(File.join(__dir__, '../../circt-conformance/construction.json')))
+construction.fetch('cases').each do |example|
+  batch = example.fetch('request')
+  check(schema('construction'), batch, [batch.merge('top' => '')])
+  unit = CIRCT::NativeCore.compile(:builder, JSON.generate(batch))
+  begin
+    raise 'Construction selected the wrong root' unless unit.query('metadata').fetch('top') == batch.fetch('top')
+    raise 'Compiler did not preserve FIRRTL' unless unit.call('firrtl').start_with?('FIRRTL version 5.1.0')
+  ensure
+    unit.close
+  end
+end
+
+fixture = JSON.parse(File.read(File.join(__dir__, '../../circt-conformance/specialization.json')))
+request = fixture.fetch('request')
+check(schema('specialization'), request, [request.merge('top' => -1)])
+actual = CIRCT::NativeCore.request('specialize', request)
+raise 'Wrong specialization identities' unless actual.fetch('names') == fixture.fetch('names')
+puts 'Verified live construction, specialization, counter vectors, manifests, source maps and Rust plans.'

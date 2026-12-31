@@ -51,4 +51,24 @@ expected = [['magic', 4], ['version', 4], ['payload_length', 4], ['model_id', 32
 raise 'Wrong header layout' unless fields == expected && plan.fetch('header_bytes') == offset
 raise 'Wrong plan size limit' unless plan.fetch('max_payload_bytes') == 512 * 1024 * 1024
 
-puts 'Validated all three schemas and the Rust execution plan envelope.'
+# The C ABI accepts complete typed batches from any frontend. Operands are
+# local arena indices. Structural validation is followed by compiler checks.
+port = { 'name' => 'd', 'direction' => 'in', 'width' => 8 }
+mod = { 'name' => 'Pass', 'ports' => [port, port.merge('name' => 'q', 'direction' => 'out')],
+        'exprs' => [{ 'signal' => [8, 'd'] }], 'assigns' => [{ 'target' => 'q', 'expr' => 0 }] }
+batch = { 'top' => 'Pass', 'modules' => [mod] }
+validate('construction', batch,
+         batch.merge('modules' => []),
+         batch.merge('modules' => [mod.merge('exprs' => [{ 'signal' => [0, 'd'] }])]),
+         batch.merge('modules' => [mod.merge('exprs' => [{ 'unknown' => [1] }])]),
+         batch.merge('modules' => [mod.merge('assigns' => [{ 'target' => 'q', 'expr' => -1 }])]))
+validate('events', [{ 'poke' => ['d', 42] }, 'evaluate', { 'peek' => 'q' }, { 'step' => ['clk'] }],
+         [{ 'step' => [] }], [{ 'poke' => ['d'] }], ['unsupported'])
+hierarchy = { 'top' => 1, 'modules' => [
+  { 'name' => 'Cell', 'parameters' => { 'width' => 8 } },
+  { 'name' => 'Chip', 'children' => { 'part' => 0 } }
+] }
+validate('specialization', hierarchy, hierarchy.merge('top' => -1),
+         hierarchy.merge('modules' => [{ 'name' => 'Chip', 'children' => { 'part' => [] } }]),
+         hierarchy.merge('modules' => [{ 'name' => 'Chip', 'arbitrary' => true }]))
+puts 'Validated all six schemas and the Rust execution plan envelope.'

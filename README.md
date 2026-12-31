@@ -11,6 +11,27 @@ travel with the design. Each simulator decides how to lower it.
 | `*.rhdp` | [Rust plan v1 envelope](runtime-plan.json) | Rust interpreter, JIT, compiler and WebAssembly |
 | `counter.json` | [Clocked counter v1](schemas/counter.schema.json) | [Shared conformance vectors](https://github.com/circtio/circt-conformance/tree/main) |
 
+## Native compiler requests
+
+Native ABI 1 accepts transient JSON batches for structured commands. The
+compiler keeps the verified graph and passes MLIR and execution plans
+across the ABI as bytes. A request is never a saved simulation model.
+
+| Request | Contract | Result |
+| --- | --- | --- |
+| `specialize` | [Module hierarchy](schemas/specialization.schema.json) | One stable symbol per child-first definition |
+| `build` or `CIRCTIO_BUILDER` | [Construction](schemas/construction.schema.json) | Annotated FIRRTL or an immutable compiled design |
+| `run` | [Session events](schemas/events.schema.json) | One decimal string per peek, in order |
+
+The compiler checks graph references, name collisions, drivers and widths
+after validating a request's shape. Use decimal strings to transport wide
+values without losing precision in a JavaScript number. A failed event stops
+the batch. Completed events keep their effects.
+
+The [C header](https://github.com/circtio/circt-host/blob/main/include/circtio.h)
+defines handle ownership. The [construction and specialization fixtures](https://github.com/circtio/circt-conformance)
+provide examples that Rust and the Ruby SDK both consume.
+
 ## Identity and compatibility
 
 * The model fingerprint binds verification inputs, the compiler release and
@@ -23,7 +44,7 @@ travel with the design. Each simulator decides how to lower it.
   source and give the raiser hints. Treat paths as labels.
 * A Rust plan starts with a 76-byte little-endian header. Its checksum covers
   the first 44 bytes and the payload, excluding the checksum itself. The
-  [encoder](https://github.com/circtio/circt-rb/blob/main/gems/circt-sim-rust/lib/rhdl/sim/native/ir/plan_encoder.rb)
+  [encoder](https://github.com/circtio/circt-host/blob/main/crates/circt-backends/src/plan.rs)
   and [decoder](https://github.com/circtio/circt-runtime/blob/main/ir/common/runtime_plan.rs) define the
   versioned payload. Other backends are free to use their own format.
 * Checksums detect stale files and accidental corruption. Use artifacts from

@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "CIRCT simulator event batch, ABI 1",
+  "type": "array",
+  "definitions": {
+    "name": { "type": "string", "minLength": 1 },
+    "pin": {
+      "type": "array", "minItems": 2, "maxItems": 2,
+      "items": [
+        { "$ref": "#/definitions/name" },
+        { "type": ["integer", "string"], "pattern": "^-?[0-9]+$" }
+      ]
+    }
+  },
+  "items": {
+    "oneOf": [
+      { "enum": ["evaluate", "commit", "reset"] },
+      {
+        "type": "object", "minProperties": 1, "maxProperties": 1,
+        "additionalProperties": false,
+        "properties": {
+          "poke": { "$ref": "#/definitions/pin" },
+          "expect": { "$ref": "#/definitions/pin" },
+          "peek": { "$ref": "#/definitions/name" },
+          "step": { "type": "array", "items": { "$ref": "#/definitions/name" }, "minItems": 1 }
+        }
+      }
+    ]
+  }
+}
