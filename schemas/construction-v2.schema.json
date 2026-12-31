@@ -183,6 +183,24 @@
         "name": {"$ref": "#/definitions/name"},
         "items": {"type": "array", "items": {"$ref": "#/definitions/item"}},
         "loc": {"$ref": "#/definitions/loc"},
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "class", "fields", "signals"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {"$ref": "#/definitions/name"},
+              "class": {"$ref": "#/definitions/name"},
+              "fields": {
+                "type": "object",
+                "patternProperties": {"^[A-Za-z_][A-Za-z0-9_]*$": {"$ref": "#/definitions/property"}},
+                "additionalProperties": false
+              },
+              "signals": {"$ref": "#/definitions/args"}
+            }
+          }
+        },
         "external": {
           "anyOf": [
             {"type": "null"},
@@ -243,6 +261,7 @@
             "clock": {"$ref": "#/definitions/index"},
             "reset": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/index"}]},
             "init": {"anyOf": [{"type": "null"}, {"$ref": "#/definitions/index"}]},
+            "preset": {"type": "array", "items": {"$ref": "#/definitions/integer"}, "minItems": 1},
             "loc": {"$ref": "#/definitions/loc"}
           }
         },
@@ -344,6 +363,17 @@
         },
         {
           "type": "object",
+          "required": ["op", "arg", "domains"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["domain_cast"]},
+            "arg": {"$ref": "#/definitions/index"},
+            "domains": {"type": "array", "items": {"$ref": "#/definitions/name"}, "minItems": 1},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
           "required": ["op", "name", "module"],
           "additionalProperties": false,
           "properties": {
@@ -364,6 +394,7 @@
             "depth": {"type": "integer", "minimum": 1, "maximum": 4294967295},
             "sync": {"type": "boolean"},
             "read_under_write": {"enum": ["old", "new", "undefined"]},
+            "initial": {"type": "array", "items": {"$ref": "#/definitions/integer"}, "minItems": 1},
             "loc": {"$ref": "#/definitions/loc"}
           }
         },

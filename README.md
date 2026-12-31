@@ -32,6 +32,14 @@ Types and property metadata have separate namespaces. The host validates
 each operation before printing FIRRTL. Use the earlier construction
 format to replay existing requests.
 
+A register `preset` supplies a decimal string per integer leaf in field
+declaration order and ascending vector index order. A scalar has one
+leaf. A memory `initial` array supplies a decimal string per address.
+Omit these arrays to leave startup unspecified. Each `domain` has a name,
+a class and named string, integer or boolean properties. Signal IDs in
+`domains[].signals` refer to ports and wires. A `domain_cast` records a
+deliberate crossing and leaves its data unchanged.
+
 The compiler checks graph references, name collisions, drivers and widths
 after validating a request's shape. Use decimal strings to transport wide
 values without losing precision in a JavaScript number. A failed event stops

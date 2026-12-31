@@ -84,9 +84,23 @@ class PacketBuffer < CIRCT::TypedComponent
   end
 end
 
+class Coefficients < CIRCT::TypedComponent
+  input :address, uint(2)
+  output :value, sint(8)
+  behavior do
+    bus = clock_domain(:bus)
+    core = bus.rational(:core)
+    associate(address, bus)
+    associate([clock, reset, value], core)
+    image = memory(:lut, sint(8), depth: 4, initial: [0, -128, 51, 127])
+    value <= image[unsafe_domain_cast(address, core)]
+  end
+end
+
 typed_schema = schema('construction-v2')
 adder = JSON.parse(File.read(File.join(__dir__, '../../circt-conformance/typed/adder.json')))
-[adder, JSON.parse(JSON.generate(PacketBuffer.elaborate.native_graph))].each do |batch|
+batches = [PacketBuffer, Coefficients].map { |klass| JSON.parse(JSON.generate(klass.elaborate.native_graph)) }
+[adder, *batches].each do |batch|
   check(typed_schema, batch, [batch.merge('format' => 'unknown'), batch.merge('modules' => [])])
   firrtl = CIRCT::NativeCore.request('build', batch).fetch('firrtl')
   raise 'Unexpected FIRRTL version' unless firrtl.start_with?('FIRRTL version 7.0.0')
