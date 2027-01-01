@@ -94,4 +94,27 @@ invalid = [
   malformed
 end
 validate('construction-v2', typed, typed.merge('format' => 'unsupported'), *invalid)
+# Normalized legacy names can contain an internal dollar sign. Selector
+# names also accept leading digits or a leading dollar sign.
+normalized = JSON.parse(JSON.generate(typed))
+mod = normalized.fetch('modules').first
+mod['annotations'] = [{ 'kind' => 'parameter', 'name' => 'WIDTH', 'value' => '8' }]
+mod['items'][0]['name'] = 'data$in'
+mod['items'][2]['name'] = 'dshlw'
+mod['items'] << {
+  'op' => 'input', 'name' => 'io', 'type' => {
+    'kind' => 'bundle', 'fields' => %w[9 flip $ready].map do |key|
+      { 'name' => key, 'type' => { 'kind' => 'bool' } }
+    end
+  }
+}
+mod['items'] << { 'op' => 'field', 'name' => '$ready', 'arg' => 3 }
+bad = ['unsafe name', ''].map do |name|
+  copy = JSON.parse(JSON.generate(normalized))
+  copy['modules'][0]['items'][4]['name'] = name
+  copy
+end
+bad_node = JSON.parse(JSON.generate(normalized))
+bad_node['modules'][0]['items'][4]['op'] = 'node'
+validate('construction-v2', normalized, bad_node, *bad)
 puts 'Validated all seven schemas and the Rust execution plan envelope.'

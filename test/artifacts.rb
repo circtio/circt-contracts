@@ -61,7 +61,10 @@ construction.fetch('cases').each do |example|
   unit = CIRCT::NativeCore.compile(:builder, JSON.generate(batch))
   begin
     raise 'Construction selected the wrong root' unless unit.query('metadata').fetch('top') == batch.fetch('top')
-    raise 'Compiler did not preserve FIRRTL' unless unit.call('firrtl').start_with?('FIRRTL version 5.1.0')
+    emitted = CIRCT::NativeCore.request('build', batch)
+    raise 'Missing typed construction' unless emitted.fetch('construction') == 'circt.construction.v2'
+    raise 'Compiler did not preserve FIRRTL' unless unit.call('firrtl') == emitted.fetch('firrtl')
+    raise 'Unexpected FIRRTL version' unless unit.call('firrtl').start_with?('FIRRTL version 7.0.0')
   ensure
     unit.close
   end
@@ -130,7 +133,9 @@ adder = JSON.parse(File.read(File.join(__dir__, '../../circt-conformance/typed/a
 batches = [PacketBuffer, Coefficients, LoggedHarness].map { |klass| JSON.parse(JSON.generate(klass.elaborate.native_graph)) }
 [adder, *batches].each do |batch|
   check(typed_schema, batch, [batch.merge('format' => 'unknown'), batch.merge('modules' => [])])
-  firrtl = CIRCT::NativeCore.request('build', batch).fetch('firrtl')
+  emitted = CIRCT::NativeCore.request('build', batch)
+  raise 'Missing typed construction' unless emitted.fetch('construction') == batch.fetch('format')
+  firrtl = emitted.fetch('firrtl')
   raise 'Unexpected FIRRTL version' unless firrtl.start_with?('FIRRTL version 7.0.0')
 end
 from_class = CIRCT.compile(PacketBuffer, frontend: :ruby, top: 'PacketTest')

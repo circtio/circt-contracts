@@ -20,9 +20,17 @@ across the ABI as bytes. A request is never a saved simulation model.
 | Request | Contract | Result |
 | --- | --- | --- |
 | `specialize` | [Module hierarchy](schemas/specialization.schema.json) | One stable symbol per child-first definition |
-| `build` or `CIRCTIO_BUILDER` | [Construction](schemas/construction.schema.json) | Annotated FIRRTL or an immutable compiled design |
+| `build` or `CIRCTIO_BUILDER` | [Construction](schemas/construction.schema.json) | Normalized typed operations, annotated FIRRTL 7.0.0 or an immutable compiled design |
 | `build` or `CIRCTIO_BUILDER` with `format: "circt.construction.v2"` | [Typed construction](schemas/construction-v2.schema.json) | FIRRTL 7.0.0 with inferred widths, aggregates, memories and optional verification services |
 | `run` | [Session events](schemas/events.schema.json) | One decimal string per peek, in order |
+
+Both request formats build the same typed circuit. A `build` response reports
+`"construction": "circt.construction.v2"`, including fragment and header
+responses. The original input format keeps its fixed-width arithmetic rules.
+The adapter inserts explicit conversions, uses `dshlw` to keep the width of
+dynamic left shifts and records specialized integer bindings as `parameter`
+annotations. A `wrap` response reports the same construction identifier for
+the wrapper alone. Compiling existing FIRRTL or MLIR bypasses construction.
 
 In a v2 module, each element of `items` has a zero-based index. Operands
 refer to earlier items. `body` preserves statement order, including nested

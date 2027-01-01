@@ -20,7 +20,8 @@
     }
   },
   "definitions": {
-    "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"},
+    "fieldName": {"type": "string", "pattern": "^[A-Za-z0-9_$]+$"},
     "index": {"type": "integer", "minimum": 0, "maximum": 4294967295},
     "args": {"type": "array", "items": {"$ref": "#/definitions/index"}},
     "layer": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"},
@@ -66,7 +67,7 @@
       "type": "object",
       "required": ["name", "type"],
       "additionalProperties": false,
-      "properties": {"name": {"$ref": "#/definitions/name"}, "type": {"$ref": "#/definitions/type"}, "flip": {"type": "boolean"}}
+      "properties": {"name": {"$ref": "#/definitions/fieldName"}, "type": {"$ref": "#/definitions/type"}, "flip": {"type": "boolean"}}
     },
     "type": {
       "oneOf": [
@@ -226,6 +227,12 @@
         },
         {
           "type": "object",
+          "required": ["kind", "name", "value"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["parameter"]}, "name": {"$ref": "#/definitions/name"}, "value": {"$ref": "#/definitions/integer"}}
+        },
+        {
+          "type": "object",
           "required": ["kind", "signal", "value"],
           "additionalProperties": false,
           "properties": {"kind": {"enum": ["attribute"]}, "signal": {"$ref": "#/definitions/name"}, "value": {"type": "string"}}
@@ -379,8 +386,19 @@
           "required": ["op", "name", "arg"],
           "additionalProperties": false,
           "properties": {
-            "op": {"enum": ["field", "node"]},
+            "op": {"enum": ["node"]},
             "name": {"$ref": "#/definitions/name"},
+            "arg": {"$ref": "#/definitions/index"},
+            "loc": {"$ref": "#/definitions/loc"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "name", "arg"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"enum": ["field"]},
+            "name": {"$ref": "#/definitions/fieldName"},
             "arg": {"$ref": "#/definitions/index"},
             "loc": {"$ref": "#/definitions/loc"}
           }
@@ -449,6 +467,7 @@
                 "xor",
                 "cat",
                 "dshl",
+                "dshlw",
                 "dshr",
                 "mux"
               ]
