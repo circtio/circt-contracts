@@ -54,15 +54,38 @@ Dir.mktmpdir do |cache|
   end
 end
 
+# Exercise the exact emitted interfaces and annotation arrays that cross
+# batch boundaries. A schema for a complete circuit alone cannot check them.
+def check_fragments(batch, expected)
+  base = batch.slice('format', 'top')
+  modules = batch.fetch('modules')
+  dependencies = []
+  annotations = []
+  pieces = modules.map do |mod|
+    fragment = base.merge('fragment' => true, 'dependencies' => dependencies, 'modules' => [mod])
+    check(schema('construction-v2'), fragment, [fragment.merge('fragment' => false)])
+    result = CIRCT::NativeCore.request('build', fragment)
+    dependencies.concat(result.fetch('interfaces'))
+    annotations.concat(result.fetch('annotations'))
+    result.fetch('body')
+  end
+  header = base.merge('header' => { 'names' => modules.map { |m| m.fetch('name') }, 'annotations' => annotations })
+  check(schema('construction-v2'), header, [header.merge('modules' => modules)])
+  start = CIRCT::NativeCore.request('build', header).fetch('header')
+  raise 'Fragment output changed the typed circuit' unless start + pieces.join("\n") == expected
+end
+
 construction = JSON.parse(File.read(File.join(__dir__, '../../circt-conformance/construction.json')))
+raise 'Unknown construction corpus' unless construction.fetch('format') == 'circt.conformance.construction.v2'
 construction.fetch('cases').each do |example|
   batch = example.fetch('request')
-  check(schema('construction'), batch, [batch.merge('top' => '')])
+  check(schema('construction-v2'), batch, [batch.merge('top' => ''), batch.reject { |k, _| k == 'format' }])
   unit = CIRCT::NativeCore.compile(:builder, JSON.generate(batch))
   begin
     raise 'Construction selected the wrong root' unless unit.query('metadata').fetch('top') == batch.fetch('top')
     emitted = CIRCT::NativeCore.request('build', batch)
     raise 'Missing typed construction' unless emitted.fetch('construction') == 'circt.construction.v2'
+    check_fragments(batch, emitted.fetch('firrtl'))
     raise 'Compiler did not preserve FIRRTL' unless unit.call('firrtl') == emitted.fetch('firrtl')
     raise 'Unexpected FIRRTL version' unless unit.call('firrtl').start_with?('FIRRTL version 7.0.0')
   ensure
@@ -70,14 +93,10 @@ construction.fetch('cases').each do |example|
   end
 end
 
-fixture = JSON.parse(File.read(File.join(__dir__, '../../circt-conformance/specialization.json')))
-request = fixture.fetch('request')
-check(schema('specialization'), request, [request.merge('top' => -1)])
-actual = CIRCT::NativeCore.request('specialize', request)
-raise 'Wrong specialization identities' unless actual.fetch('names') == fixture.fetch('names')
 # The native compiler and a separate Draft 4 reader must both accept the
 # exact same request, including recursive types and conditional writes.
-class PacketBuffer < CIRCT::TypedComponent
+class PacketBuffer < CIRCT::Component
+  clocked!
   PAYLOAD = bundle(tag: uint(3), words: vec(2, uint(8)))
   io :up, flipped(decoupled(PAYLOAD))
   io :down, decoupled(PAYLOAD)
@@ -88,7 +107,8 @@ class PacketBuffer < CIRCT::TypedComponent
   end
 end
 
-class Coefficients < CIRCT::TypedComponent
+class Coefficients < CIRCT::Component
+  clocked!
   input :address, uint(2)
   output :value, sint(8)
   behavior do
@@ -101,7 +121,7 @@ class Coefficients < CIRCT::TypedComponent
   end
 end
 
-class ExportProbe < CIRCT::TypedExternal
+class ExportProbe < CIRCT::Component
   external :Cell, parameters: {VALUE: raw_param("8'ha5"), MASK: (1 << 80) - 1}
   input :sample, sint(8)
 end
@@ -142,4 +162,4 @@ from_class = CIRCT.compile(PacketBuffer, frontend: :ruby, top: 'PacketTest')
 from_instance = CIRCT.compile(PacketBuffer.new, frontend: :ruby, top: 'PacketTest')
 raise 'Typed generator or instance bypassed the same compilation path' unless
   from_class.mlir.include?('hw.module @PacketTest') && from_instance.mlir == from_class.mlir
-puts 'Verified live v1 and v2 construction, specialization, counter vectors, manifests, source maps and Rust plans.'
+puts 'Verified native typed construction, counter vectors, manifests, source maps and Rust plans.'

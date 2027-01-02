@@ -51,26 +51,9 @@ expected = [['magic', 4], ['version', 4], ['payload_length', 4], ['model_id', 32
 raise 'Wrong header layout' unless fields == expected && plan.fetch('header_bytes') == offset
 raise 'Wrong plan size limit' unless plan.fetch('max_payload_bytes') == 512 * 1024 * 1024
 
-# The C ABI accepts complete typed batches from any frontend. Operands are
-# local arena indices. Structural validation is followed by compiler checks.
-port = { 'name' => 'd', 'direction' => 'in', 'width' => 8 }
-mod = { 'name' => 'Pass', 'ports' => [port, port.merge('name' => 'q', 'direction' => 'out')],
-        'exprs' => [{ 'signal' => [8, 'd'] }], 'assigns' => [{ 'target' => 'q', 'expr' => 0 }] }
-batch = { 'top' => 'Pass', 'modules' => [mod] }
-validate('construction', batch,
-         batch.merge('modules' => []),
-         batch.merge('modules' => [mod.merge('exprs' => [{ 'signal' => [0, 'd'] }])]),
-         batch.merge('modules' => [mod.merge('exprs' => [{ 'unknown' => [1] }])]),
-         batch.merge('modules' => [mod.merge('assigns' => [{ 'target' => 'q', 'expr' => -1 }])]))
 validate('events', [{ 'poke' => ['d', 42] }, 'evaluate', { 'peek' => 'q' }, { 'step' => ['clk'] }],
          [{ 'step' => [] }], [{ 'poke' => ['d'] }], ['unsupported'])
-hierarchy = { 'top' => 1, 'modules' => [
-  { 'name' => 'Cell', 'parameters' => { 'width' => 8 } },
-  { 'name' => 'Chip', 'children' => { 'part' => 0 } }
-] }
-validate('specialization', hierarchy, hierarchy.merge('top' => -1),
-         hierarchy.merge('modules' => [{ 'name' => 'Chip', 'children' => { 'part' => [] } }]),
-         hierarchy.merge('modules' => [{ 'name' => 'Chip', 'arbitrary' => true }]))
+# Every typed input carries an explicit version and module-local item IDs.
 typed = {
   'format' => 'circt.construction.v2', 'top' => 'Widths',
   'modules' => [{
@@ -93,8 +76,10 @@ invalid = [
   malformed.fetch('modules').first.fetch(part).fetch(idx)[key] = value
   malformed
 end
-validate('construction-v2', typed, typed.merge('format' => 'unsupported'), *invalid)
-# Normalized legacy names can contain an internal dollar sign. Selector
+validate('construction-v2', typed, typed.merge('format' => 'unsupported'), *invalid,
+         typed.reject { |k, _| k == 'format' }, typed.merge('modules' => []),
+         typed.merge('modules' => [{ 'name' => 'Widths', 'ports' => [], 'exprs' => [] }]))
+# Identifiers can contain an internal dollar sign. Selector
 # names also accept leading digits or a leading dollar sign.
 normalized = JSON.parse(JSON.generate(typed))
 mod = normalized.fetch('modules').first
@@ -117,4 +102,25 @@ end
 bad_node = JSON.parse(JSON.generate(normalized))
 bad_node['modules'][0]['items'][4]['op'] = 'node'
 validate('construction-v2', normalized, bad_node, *bad)
-puts 'Validated all seven schemas and the Rust execution plan envelope.'
+mod['annotations'] << { 'kind' => 'latch', 'signal' => 'q' }
+mod['items'] << { 'op' => 'instance', 'name' => 'child', 'module' => 'Imported', 'parameters' => { 'W' => '8' } }
+missing = JSON.parse(JSON.generate(normalized))
+missing['modules'][0]['annotations'].last.delete('signal')
+number = JSON.parse(JSON.generate(normalized))
+number['modules'][0]['items'].last['parameters']['W'] = 8
+validate('construction-v2', normalized, missing, number)
+
+bundle = { 'kind' => 'bundle', 'fields' => [{ 'name' => 'd', 'type' => { 'kind' => 'bool' }, 'flip' => true }] }
+dependency = { 'name' => 'Leaf', 'type' => bundle }
+fragment = typed.merge('fragment' => true, 'dependencies' => [dependency])
+validate('construction-v2', fragment, fragment.merge('fragment' => false), fragment.merge('modules' => []),
+         fragment.merge('dependencies' => [dependency.merge('type' => { 'kind' => 'bool' })]),
+         fragment.merge('layers' => [{ 'name' => 'Trace', 'style' => 'inline' }]))
+annotation = { 'class' => 'firrtl.transforms.DontTouchAnnotation', 'target' => '~Widths|Widths>q' }
+fields = { 'names' => ['Widths'], 'annotations' => [annotation] }
+header = typed.reject { |k, _| k == 'modules' }.merge('header' => fields)
+validate('construction-v2', header, header.merge('fragment' => true), typed.merge('header' => fields),
+         header.merge('header' => fields.merge('names' => %w[Widths Widths])),
+         header.merge('header' => fields.merge('annotations' => [annotation.merge('class' => 'Unknown')])))
+
+puts 'Validated all five schemas and the Rust execution plan envelope.'

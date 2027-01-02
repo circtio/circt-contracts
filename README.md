@@ -13,32 +13,45 @@ travel with the design. Each simulator decides how to lower it.
 
 ## Native compiler requests
 
-Native ABI 1 accepts transient JSON batches for structured commands. The
+Native ABI 2 accepts transient JSON batches for structured commands. The
 compiler keeps the verified graph and passes MLIR and execution plans
 across the ABI as bytes. A request is never a saved simulation model.
 
 | Request | Contract | Result |
 | --- | --- | --- |
-| `specialize` | [Module hierarchy](schemas/specialization.schema.json) | One stable symbol per child-first definition |
-| `build` or `CIRCTIO_BUILDER` | [Construction](schemas/construction.schema.json) | Normalized typed operations, annotated FIRRTL 7.0.0 or an immutable compiled design |
 | `build` or `CIRCTIO_BUILDER` with `format: "circt.construction.v2"` | [Typed construction](schemas/construction-v2.schema.json) | FIRRTL 7.0.0 with inferred widths, aggregates, memories and optional verification services |
 | `run` | [Session events](schemas/events.schema.json) | One decimal string per peek, in order |
 
-Both request formats build the same typed circuit. A `build` response reports
-`"construction": "circt.construction.v2"`, including fragment and header
-responses. The original input format keeps its fixed-width arithmetic rules.
-The adapter inserts explicit conversions, uses `dshlw` to keep the width of
-dynamic left shifts and records specialized integer bindings as `parameter`
-annotations. A `wrap` response reports the same construction identifier for
-the wrapper alone. Compiling existing FIRRTL or MLIR bypasses construction.
+The host and all workers require protocol 2. Rebuild clients and native
+binaries together. ABI 2 accepts only `circt.construction.v2` graphs and
+removes the separate specialization request. Frontends elaborate module
+names, pin defaults and explicit width conversions before submission.
+The saved model ABI and Rust plan envelope remain at version 1.
+
+Complete a new design by passing the graph to `CIRCTIO_BUILDER`. Use
+`build` to inspect generated FIRRTL. Both `build` and `wrap` report
+`"construction": "circt.construction.v2"`. A wrapper contains one typed
+module and may assert the imported instance's integer `parameters`.
+FIRRTL and MLIR imports already supply compiler input directly.
+
+For large designs, send child-first groups to `build` with `fragment: true`
+and the same `format` and `top` on every request. Pass the earlier
+`interfaces` used by a group as `dependencies`. Each response supplies
+its FIRRTL `body`, exported interfaces, annotations, source files and
+latch names. Send a final `header` object containing all module `names`
+and their ordered `annotations`. Append the bodies to the returned header,
+separating neighboring bodies with a newline. Keep the latch names for
+compilation. Use a complete graph for layers, domains, tests, classes
+and module choices.
 
 In a v2 module, each element of `items` has a zero-based index. Operands
 refer to earlier items. `body` preserves statement order, including nested
 `when` blocks. Omit an integer width to infer it. A zero-width unsigned
 value is explicit. Source locations use a file path and a one-based line.
 Types and property metadata have separate namespaces. The host validates
-each operation before printing FIRRTL. Use the earlier construction
-format to replay existing requests.
+each operation before printing FIRRTL. A `latch` annotation names a local
+wire or output that carries level-sensitive feedback. The compiler checks
+the feedback shape before allowing it through lowering.
 
 A register `preset` supplies a decimal string per integer leaf in field
 declaration order and ascending vector index order. A scalar has one
@@ -62,7 +75,7 @@ values without losing precision in a JavaScript number. A failed event stops
 the batch. Completed events keep their effects.
 
 The [C header](https://github.com/circtio/circt-host/blob/main/include/circtio.h)
-defines handle ownership. The [construction and specialization fixtures](https://github.com/circtio/circt-conformance)
+defines handle ownership. The [typed construction fixtures](https://github.com/circtio/circt-conformance)
 provide examples that Rust and the Ruby SDK both consume.
 
 ## Identity and compatibility
